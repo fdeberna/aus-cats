@@ -3,6 +3,7 @@ from pathlib import Path
 from zipfile import ZipFile
 from xml.etree import ElementTree as ET
 
+from matplotlib import font_manager
 import matplotlib.lines as mlines
 import matplotlib.pyplot as plt
 import numpy as np
@@ -215,6 +216,21 @@ def summarize_cobalamin(df, lower_reporting_limit, upper_reporting_limit):
 def make_censored_jitter_plot(
     df, summary, png_path, pdf_path, lower_reporting_limit, upper_reporting_limit
 ):
+    # Register Arial when running under WSL, where Windows fonts are not discovered.
+    arial_path = Path("/mnt/c/Windows/Fonts/arial.ttf")
+    if arial_path.exists():
+        font_manager.fontManager.addfont(arial_path)
+    font_manager.findfont("Arial", fallback_to_default=False)
+    plt.rcParams.update({
+        "font.family": "Arial",
+        "font.size": 8,
+        "axes.titlesize": 10,
+        "axes.labelsize": 8,
+        "xtick.labelsize": 8,
+        "ytick.labelsize": 8,
+        "legend.fontsize": 8,
+        "pdf.fonttype": 42,
+    })
     rng = np.random.default_rng(RANDOM_SEED)
     positions = {"IBD": 0, "LGAL": 1}
     colors = {"IBD": "#78A6C8", "LGAL": "#E3A857"}
@@ -287,7 +303,7 @@ def make_censored_jitter_plot(
         lower_limit_label,
         ha="left",
         va="bottom",
-        fontsize=9,
+        fontsize=8,
         color="#333333",
         bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.85, "pad": 2},
     )
@@ -297,19 +313,12 @@ def make_censored_jitter_plot(
         upper_limit_label,
         ha="center",
         va="bottom",
-        fontsize=9,
+        fontsize=8,
         color="#333333",
         bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.85, "pad": 2},
     )
 
-    tick_labels = []
-    for diagnosis in ["IBD", "LGAL"]:
-        row = summary[summary["diagnosis"] == diagnosis].iloc[0]
-        tick_labels.append(
-            f"{diagnosis}\n"
-            f"n = {row['n_total_with_cobalamin']}, "
-            f"censored = {row['n_censored']}"
-        )
+    tick_labels = ["IBD", "AL"]
 
     measured_handle = mlines.Line2D(
         [],
@@ -342,28 +351,33 @@ def make_censored_jitter_plot(
         label=f"censored at >={int(upper_reporting_limit)} ng/L",
     )
 
-    ax.legend(
+    legend_fig = plt.figure(figsize=(6.8, 0.45))
+    legend_fig.legend(
         handles=[measured_handle, lower_censored_handle, upper_censored_handle],
-        loc="upper center",
-        bbox_to_anchor=(0.5, 1.13),
+        loc="center",
         ncols=3,
         frameon=False,
-        fontsize=9,
+        fontsize=8,
     )
-    ax.set_title("Serum cobalamin by diagnosis")
-    ax.set_xlabel("Diagnosis")
+    ax.set_title("Serum Cobalamin by Diagnosis", loc="left", fontsize=10)
+    ax.set_xlabel("")
     ax.set_ylabel("Serum cobalamin (ng/L)")
     ax.set_xticks([positions["IBD"], positions["LGAL"]])
     ax.set_xticklabels(tick_labels)
     ax.set_xlim(-0.5, 1.5)
     ax.set_ylim(lower_reporting_limit - 60, upper_reporting_limit + 110)
-    ax.grid(axis="y", linestyle="--", linewidth=0.7, alpha=0.35)
+    ax.grid(False)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
 
     png_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(png_path, dpi=300)
     fig.savefig(pdf_path)
+    for path in (png_path, pdf_path):
+        legend_path = path.with_name(f"{path.stem}_legend{path.suffix}")
+        legend_fig.savefig(legend_path, dpi=300, bbox_inches="tight", pad_inches=0.05)
+        print(f"Saved separate legend to {legend_path}")
+    plt.close(legend_fig)
     plt.close(fig)
 
 
